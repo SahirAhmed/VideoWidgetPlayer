@@ -1,0 +1,146 @@
+[
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_launcher_background.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_launcher_background.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_car.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_car.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_camera.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_camera.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_home.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_home.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_library.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_library.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/xml_video_widget_info.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/xml/video_widget_info.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_settings.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_settings.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_movie.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_movie.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_star.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_star.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_person.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_person.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_flight.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_flight.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_brush.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_brush.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_event.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_event.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_book.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_book.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_sun.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_sun.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_build.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_build.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_coffee.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_coffee.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_pets.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_pets.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_group.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_group.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_lock.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_lock.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_music.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_music.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_favorite.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_favorite.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_beach.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_beach.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_work.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_work.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_nature.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_nature.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/mipmap-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/mipmap-anydpi-v26/ic_launcher_round.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_restaurant.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_restaurant.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_celebration.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_celebration.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_shopping_bag.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_shopping_bag.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_public.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_public.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_fitness.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_fitness.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_cake.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_cake.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_gamepad.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_gamepad.xml"
+    },
+    {
+        "merged": "com.uservideo.widgetplayer.app-debug-69:/drawable_ic_school.xml.flat",
+        "source": "com.uservideo.widgetplayer.app-main-71:/drawable/ic_school.xml"
+    }
+]

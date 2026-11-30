@@ -1,0 +1,15 @@
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\widget\WidgetConfigureActivity.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\util\ThemeSettings.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\widget\VideoWidget.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\data\AppDatabase.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\data\Entities.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\MainActivity.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\widget\VideoWidgetReceiver.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\util\VideoCompressor.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\player\PopupPlayerActivity.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\VideoWidgetApp.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\service\AppRestrictionService.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\util\IconRenderer.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\data\Daos.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\player\MediaPagerAdapter.kt
+C:\Users\sahir\Downloads\VideoWidgetPlayer\app\src\main\java\com\uservideo\widgetplayer\player\AccessDeniedActivity.kt
