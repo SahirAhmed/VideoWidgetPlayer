@@ -85,7 +85,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.*
-import sh.calvin.reorderable.reorderable
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Collections
@@ -296,8 +295,7 @@ class MainActivity : ComponentActivity() {
                             LazyColumn(
                                 state = lazyListState,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .reorderable(reorderableState),
+                                    .weight(1f),
                                 contentPadding = PaddingValues(bottom = 80.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
@@ -506,6 +504,7 @@ class MainActivity : ComponentActivity() {
             retriever.getFrameAtTime(1000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         } catch (e: Exception) { null } finally { try { retriever.release() } catch (e: Exception) {} }
     }
+}
 
 @Composable
 fun CollectionItem(
@@ -643,8 +642,7 @@ fun CollectionItem(
                         state = mediaListState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 280.dp)
-                            .reorderable(reorderableMediaState),
+                            .heightIn(max = 280.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(mediaForReorder, key = { it.id }) { item ->
@@ -678,6 +676,7 @@ fun CollectionItem(
             }
         }
     }
+}
 }
 }
 
@@ -785,6 +784,4 @@ fun IconPickerDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 fun RenameDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var text by remember { mutableStateOf(initialName) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Rename") }, text = { TextField(value = text, onValueChange = { text = it }, singleLine = true, shape = RoundedCornerShape(12.dp)) }, confirmButton = { Button(onClick = { onConfirm(text) }) { Text("Save") } })
-}
-}
 }
