@@ -15,5 +15,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "VideoWidgetPlayer"
+rootProject.name = "Video Widgets"
 include(":app")

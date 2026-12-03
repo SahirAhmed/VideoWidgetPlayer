@@ -17,9 +17,9 @@ import kotlinx.coroutines.flow.StateFlow
 
 class AppRestrictionService : Service() {
 
-    private var serviceJob = Job()
-    private var serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
-    
+    private var serviceJob = SupervisorJob()
+    private var serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
+
     private val CHANNEL_ID = "restriction_service_channel"
     private val NOTIFICATION_ID = 888
 
@@ -50,46 +50,49 @@ class AppRestrictionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val collectionId = intent?.getLongExtra("collection_id", -1L) ?: -1L
         val durationMins = intent?.getIntExtra("duration_mins", 10) ?: 10
-        
+
         if (collectionId != -1L) {
             val now = System.currentTimeMillis()
             val currentState = _focusState.value
             val isWithinFocusTime = currentState != null && currentState.endTime > now
 
-            if (isWithinFocusTime) {
-                // Within time frame of the first click: do not start another timer, wait for the first to finish.
-            } else {
-                // Outside focus time: restart timer
+            if (!isWithinFocusTime) {
                 serviceJob.cancel()
-                serviceJob = Job()
-                serviceScope = CoroutineScope(Dispatchers.Main + serviceJob)
+                serviceJob = SupervisorJob()
+                serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
                 val endTime = now + (durationMins * 60 * 1000L)
                 startRestrictionTimer(collectionId, endTime)
             }
         } else {
             stopSelf()
         }
-        
+
         return START_NOT_STICKY
     }
 
     private fun startRestrictionTimer(collectionId: Long, endTime: Long) {
         serviceScope.launch {
             val db = AppDatabase.get(this@AppRestrictionService)
-            val collection = db.collectionDao().getById(collectionId) ?: return@launch
+            val collection = withContext(Dispatchers.IO) { db.collectionDao().getById(collectionId) }
+                ?: return@launch
             val restrictedApps = collection.restrictedApps.split(";").filter { it.isNotEmpty() }.toSet()
-            
-            val notification = createNotification("Focus Mode is active", collection.name)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
+
+            withContext(Dispatchers.Main) {
+                val notification = createNotification("Focus Mode is active", collection.name)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
             }
 
-            while (System.currentTimeMillis() < endTime) {
-                val currentApp = getForegroundApp()
-                val timeLeftMs = endTime - System.currentTimeMillis()
-                
+            var lastNotifiedMinute = -1
+            val usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
+
+            while (isActive && System.currentTimeMillis() < endTime) {
+                val now = System.currentTimeMillis()
+                val timeLeftMs = (endTime - now).coerceAtLeast(0L)
+
                 _focusState.value = FocusState(
                     collectionId = collectionId,
                     collectionName = collection.name,
@@ -97,24 +100,42 @@ class AppRestrictionService : Service() {
                     remainingMillis = timeLeftMs
                 )
 
-                if (restrictedApps.contains(currentApp) && currentApp != packageName) {
-                    blockApp(collection.name, endTime)
+                if (restrictedApps.isNotEmpty()) {
+                    val currentApp = withContext(Dispatchers.IO) {
+                        getForegroundApp(usageStatsManager, now)
+                    }
+                    if (currentApp != null && restrictedApps.contains(currentApp) && currentApp != packageName) {
+                        withContext(Dispatchers.Main) {
+                            blockApp(collection.name, endTime)
+                        }
+                    }
                 }
-                
-                val mins = (timeLeftMs / (60 * 1000L)).toInt() + 1
-                updateNotification("Focus: ${collection.name} ($mins mins left)", collection.name)
-                delay(700) 
+
+                // Only refresh the system notification when the minute readout changes
+                val mins = (timeLeftMs / 60_000L).toInt() + 1
+                if (mins != lastNotifiedMinute) {
+                    lastNotifiedMinute = mins
+                    updateNotification("Focus: ${collection.name} ($mins min left)", collection.name)
+                }
+
+                delay(1000L)
             }
-            
+
             stopSelf()
         }
     }
 
-    private fun getForegroundApp(): String? {
-        val usageStatsManager = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager
-        val time = System.currentTimeMillis()
-        val stats = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, time - 1000 * 5, time)
-        return stats?.maxByOrNull { it.lastTimeUsed }?.packageName
+    private fun getForegroundApp(usageStatsManager: UsageStatsManager, now: Long): String? {
+        return try {
+            val stats = usageStatsManager.queryUsageStats(
+                UsageStatsManager.INTERVAL_DAILY,
+                now - 5_000L,
+                now
+            )
+            stats?.maxByOrNull { it.lastTimeUsed }?.packageName
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun blockApp(collectionName: String, endTime: Long) {
@@ -128,7 +149,11 @@ class AppRestrictionService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val serviceChannel = NotificationChannel(CHANNEL_ID, "Focus Mode Service", NotificationManager.IMPORTANCE_LOW)
+            val serviceChannel = NotificationChannel(
+                CHANNEL_ID,
+                "Focus Mode Service",
+                NotificationManager.IMPORTANCE_LOW
+            )
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(serviceChannel)
         }
@@ -136,7 +161,12 @@ class AppRestrictionService : Service() {
 
     private fun createNotification(text: String, collectionName: String): Notification {
         val notificationIntent = Intent(this, MainActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            notificationIntent,
+            PendingIntent.FLAG_IMMUTABLE
+        )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Focus Mode: $collectionName")
@@ -144,6 +174,7 @@ class AppRestrictionService : Service() {
             .setSmallIcon(R.drawable.ic_lock)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }

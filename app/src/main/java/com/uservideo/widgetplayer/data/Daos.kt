@@ -17,6 +17,9 @@ interface CollectionDao {
     @Update
     suspend fun update(collection: CollectionEntity)
 
+    @Update
+    suspend fun updateAll(collections: List<CollectionEntity>)
+
     @Delete
     suspend fun delete(collection: CollectionEntity)
 }
@@ -37,6 +40,9 @@ interface MediaDao {
 
     @Update
     suspend fun update(item: MediaEntity)
+
+    @Update
+    suspend fun updateAll(items: List<MediaEntity>)
 
     @Delete
     suspend fun delete(item: MediaEntity)

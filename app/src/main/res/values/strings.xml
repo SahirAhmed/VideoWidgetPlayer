@@ -1,5 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AppZero Video Widgets</string>
+    <string name="app_name">Video Widgets</string>
     <string name="widget_description">Plays a video collection you pick</string>
+    <string name="support_title">Support</string>
+    <string name="support_subtitle">DIRECT MESSAGE · VIDEO WIDGETS</string>
+    <string name="support_open_description">Open support page</string>
+    <string name="support_back_description">Back to collections</string>
+    <string name="support_intro">Have a question, bug report, or suggestion? Send us a message directly from the app.</string>
+    <string name="support_topic_label">TOPIC</string>
+    <string name="support_subject_label">Subject (optional)</string>
+    <string name="support_subject_placeholder">Brief summary</string>
+    <string name="support_message_label">Message</string>
+    <string name="support_message_placeholder">Describe your issue or feedback...</string>
+    <string name="support_contact_header">CONTACT DETAILS (OPTIONAL)</string>
+    <string name="support_contact_hint">Include your details if you would like a reply. Leave blank to send anonymously.</string>
+    <string name="support_name_label">Your name (optional)</string>
+    <string name="support_contact_label">Email or contact info (optional)</string>
+    <string name="support_contact_placeholder">e.g. name@example.com or @handle</string>
+    <string name="support_send_button">Send Message</string>
+    <string name="support_sending">Sending...</string>
+    <string name="support_sent_title">Message Sent</string>
+    <string name="support_sent_body">Thanks for reaching out. Your message has been delivered to our support team.</string>
+    <string name="support_send_another">Send Another Message</string>
+    <string name="support_back_home">Back to Collections</string>
 </resources>

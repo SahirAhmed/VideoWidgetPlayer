@@ -9,7 +9,7 @@ import androidx.room.PrimaryKey
 data class CollectionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val color: Int = 0xFFCC1D1D.toInt(),
+    val color: Int = 0xFFFFFFFF.toInt(),
     val iconName: String = "Movie",
     val isRandomOrder: Boolean = false,
     // App Restriction Features
@@ -17,7 +17,8 @@ data class CollectionEntity(
     val restrictedApps: String = "", // Semicolon separated package names
     val restrictionDurationMinutes: Int = 0, // Set default to 0 as requested
     val sortOrder: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val folderName: String = "" // Dedicated local folder name under Video Widgets/<folderName>
 )
 
 @Entity(
@@ -42,5 +43,6 @@ data class MediaEntity(
     val audioFilePath: String? = null, // Optional audio for image sets
     val thumbnailPath: String?,
     val sortOrder: Int,
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val localFolderUris: String? = null // Semicolon-separated URIs/paths of copies inside the collection's dedicated local folder (never original source URIs)
 )

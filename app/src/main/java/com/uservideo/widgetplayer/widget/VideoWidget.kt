@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.*
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -32,16 +33,17 @@ val COLLECTION_ID_KEY = longPreferencesKey("collection_id")
 class VideoWidget : GlanceAppWidget() {
 
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val prefs = currentState<Preferences>()
             val collectionId = prefs[COLLECTION_ID_KEY] ?: -1L
-            
+
             var name by remember { mutableStateOf(if (collectionId == -1L) "Setup" else "...") }
-            var colorInt by remember { mutableStateOf(0xFF9E9E9E.toInt()) }
+            var colorInt by remember { mutableStateOf(0xFFFFFFFF.toInt()) }
             var iconName by remember { mutableStateOf("Movie") }
-            
+
             LaunchedEffect(collectionId) {
                 if (collectionId != -1L) {
                     val db = AppDatabase.get(context)
@@ -59,7 +61,13 @@ class VideoWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun WidgetContent(context: Context, collectionId: Long, name: String, colorInt: Int, iconName: String) {
+    private fun WidgetContent(
+        context: Context,
+        collectionId: Long,
+        name: String,
+        colorInt: Int,
+        iconName: String
+    ) {
         val intent = if (collectionId == -1L) {
             Intent(context, MainActivity::class.java)
         } else {
@@ -71,49 +79,52 @@ class VideoWidget : GlanceAppWidget() {
         }
 
         val iconColor = Color(colorInt)
-        val drawableId = if (collectionId == -1L) R.drawable.ic_settings else IconRenderer.getDrawableIdForIcon(iconName)
+        val drawableId = if (collectionId == -1L) {
+            R.drawable.ic_settings
+        } else {
+            IconRenderer.getDrawableIdForIcon(iconName)
+        }
 
-        Column(
-            modifier = GlanceModifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalAlignment = Alignment.CenterVertically
+        val widgetSize = LocalSize.current
+        val isSingleRow = widgetSize.height < 180.dp
+
+        Box(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .clickable(actionStartActivity(intent)),
+            contentAlignment = if (isSingleRow) Alignment.BottomCenter else Alignment.Center
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .size(54.dp)
-                    .background(Color.Transparent),
-                contentAlignment = Alignment.Center
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Circular background with collection color
+                // Solid black circular widget icon matched to standard 48dp launcher app icons
                 Box(
                     modifier = GlanceModifier
-                        .fillMaxSize()
-                        .background(ColorProvider(iconColor.copy(alpha = 0.15f)))
-                        .cornerRadius(27.dp)
-                ) {}
-                
-                // Centered icon from standard assets
-                Image(
-                    provider = ImageProvider(drawableId),
-                    contentDescription = null,
-                    modifier = GlanceModifier
-                        .size(32.dp)
-                        .clickable(actionStartActivity(intent)),
-                    colorFilter = ColorFilter.tint(ColorProvider(iconColor))
+                        .size(48.dp)
+                        .background(ColorProvider(Color(0xFF0A0A0A)))
+                        .cornerRadius(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(drawableId),
+                        contentDescription = name,
+                        modifier = GlanceModifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(ColorProvider(iconColor))
+                    )
+                }
+
+                Spacer(modifier = GlanceModifier.height(4.dp))
+
+                Text(
+                    text = name,
+                    style = TextStyle(
+                        color = ColorProvider(Color.White),
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 12.sp
+                    ),
+                    maxLines = 1
                 )
             }
-            
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            
-            Text(
-                text = name,
-                style = TextStyle(
-                    color = ColorProvider(Color.White),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp
-                ),
-                maxLines = 1
-            )
         }
     }
 }

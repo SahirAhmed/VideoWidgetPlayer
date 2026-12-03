@@ -2,12 +2,13 @@ package com.uservideo.widgetplayer
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.drawable.Drawable
+import android.graphics.Color as AndroidColor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -16,127 +17,141 @@ import android.os.Process
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.PermMedia
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.toBitmap
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import coil.compose.AsyncImage
-import com.github.skydoves.colorpicker.compose.HsvColorPicker
-import com.github.skydoves.colorpicker.compose.rememberColorPickerController
 import com.uservideo.widgetplayer.data.AppDatabase
 import com.uservideo.widgetplayer.data.CollectionEntity
 import com.uservideo.widgetplayer.data.MediaEntity
 import com.uservideo.widgetplayer.service.AppRestrictionService
-import com.uservideo.widgetplayer.util.IconRenderer
+import com.uservideo.widgetplayer.ui.components.AppPickerDialog
+import com.uservideo.widgetplayer.ui.components.CollectionItem
+import com.uservideo.widgetplayer.ui.components.DeleteCollectionDialog
+import com.uservideo.widgetplayer.ui.components.IconPickerDialog
+import com.uservideo.widgetplayer.ui.components.ImprovedColorPickerDialog
+import com.uservideo.widgetplayer.ui.components.RemoveMediaDialog
+import com.uservideo.widgetplayer.ui.components.RenameDialog
+import com.uservideo.widgetplayer.ui.components.SupportScreen
+import com.uservideo.widgetplayer.ui.components.UploadOptionsDialog
+import com.uservideo.widgetplayer.ui.theme.JetBrainsMonoFontFamily
+import com.uservideo.widgetplayer.ui.theme.VideoWidgetsTheme
+import com.uservideo.widgetplayer.util.AppListRepository
+import com.uservideo.widgetplayer.util.CollectionStorageManager
 import com.uservideo.widgetplayer.util.ThemeSettings
 import com.uservideo.widgetplayer.util.VideoCompressor
 import com.uservideo.widgetplayer.widget.VideoWidget
-import kotlinx.coroutines.CoroutineScope
+import com.uservideo.widgetplayer.widget.VideoWidgetReceiver
+import com.uservideo.widgetplayer.widget.WidgetPinReceiver
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import sh.calvin.reorderable.*
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Collections
 import java.util.Locale
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
 
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
         val db = AppDatabase.get(this)
         val themeSettings = ThemeSettings(this)
+        val storageManager = CollectionStorageManager(this)
 
         setContent {
             val savedDarkMode by themeSettings.isDarkMode.collectAsState(initial = null)
             val useDarkTheme = savedDarkMode ?: isSystemInDarkTheme()
             val scope = rememberCoroutineScope()
 
-            MaterialTheme(
-                colorScheme = if (useDarkTheme) darkColorScheme() else lightColorScheme(),
-                typography = Typography(
-                    titleLarge = TextStyle(
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 22.sp
-                    )
-                )
-            ) {
+            LaunchedEffect(useDarkTheme) {
+                val barStyle = if (useDarkTheme) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+
+            VideoWidgetsTheme(darkTheme = useDarkTheme) {
                 val snackbarHostState = remember { SnackbarHostState() }
                 var selectedCollectionId by remember { mutableStateOf<Long?>(null) }
                 var selectedMediaId by remember { mutableStateOf<Long?>(null) }
-                
+
                 var showRenameDialog by remember { mutableStateOf<CollectionEntity?>(null) }
                 var showColorPickerDialog by remember { mutableStateOf<CollectionEntity?>(null) }
                 var showIconPickerDialog by remember { mutableStateOf<CollectionEntity?>(null) }
                 var showUploadOptions by remember { mutableStateOf<Long?>(null) }
                 var showAppPickerDialog by remember { mutableStateOf<CollectionEntity?>(null) }
                 var showDeleteConfirmDialog by remember { mutableStateOf<CollectionEntity?>(null) }
-                
+                var deleteDialogHasLocalMedia by remember { mutableStateOf(false) }
+                var pendingRemoveMedia by remember { mutableStateOf<Pair<CollectionEntity, MediaEntity>?>(null) }
+
                 var isUploading by remember { mutableStateOf(false) }
                 var uploadProgress by remember { mutableStateOf("") }
                 var expandedCollectionId by remember { mutableStateOf<Long?>(null) }
+                var showSupportScreen by remember { mutableStateOf(false) }
 
-                val focusState by AppRestrictionService.focusState.collectAsState()
-                
                 var hasVideoPermission by remember {
                     mutableStateOf(
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+                            ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.READ_MEDIA_VIDEO
+                            ) == PackageManager.PERMISSION_GRANTED
                         } else {
-                            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                            ContextCompat.checkSelfPermission(
+                                this@MainActivity,
+                                Manifest.permission.READ_EXTERNAL_STORAGE
+                            ) == PackageManager.PERMISSION_GRANTED
                         }
                     )
                 }
@@ -144,7 +159,9 @@ class MainActivity : ComponentActivity() {
                 var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(this@MainActivity)) }
                 var hasUsageStats by remember { mutableStateOf(hasUsageStatsPermission()) }
 
-                val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasVideoPermission = it }
+                val permissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { hasVideoPermission = it }
 
                 DisposableEffect(Unit) {
                     val observer = LifecycleEventObserver { _, event ->
@@ -159,20 +176,44 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     if (!hasVideoPermission) {
-                        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+                        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Manifest.permission.READ_MEDIA_VIDEO
+                        } else {
+                            Manifest.permission.READ_EXTERNAL_STORAGE
+                        }
                         permissionLauncher.launch(perm)
                     }
+                    // Refresh placed home-screen widgets & pre-warm app labels in background
+                    runCatching { VideoWidget().updateAll(this@MainActivity) }
+                    delay(350)
+                    AppListRepository.preload(applicationContext)
                 }
 
                 val collections by db.collectionDao().getAll().collectAsState(initial = emptyList())
                 var listForReorder by remember { mutableStateOf(emptyList<CollectionEntity>()) }
                 LaunchedEffect(collections) {
-                    if (listForReorder.isEmpty() || listForReorder.size != collections.size) {
-                        listForReorder = collections
+                    listForReorder = collections
+                }
+
+                val createNewCollection: () -> Unit = {
+                    scope.launch {
+                        val currentCount = collections.size
+                        val defaultColor = Color(0xFFFFFFFF).toArgb()
+                        val newId = db.collectionDao().insert(
+                            CollectionEntity(
+                                name = "New Collection",
+                                color = defaultColor,
+                                sortOrder = currentCount,
+                                restrictionDurationMinutes = 0
+                            )
+                        )
+                        showRenameDialog = db.collectionDao().getById(newId)
                     }
                 }
 
-                val pickVideos = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+                val pickVideos = rememberLauncherForActivityResult(
+                    ActivityResultContracts.GetMultipleContents()
+                ) { uris ->
                     val collectionId = selectedCollectionId ?: return@rememberLauncherForActivityResult
                     if (uris.isNotEmpty()) {
                         scope.launch {
@@ -182,166 +223,345 @@ class MainActivity : ComponentActivity() {
                                 var successCount = 0
                                 uris.forEachIndexed { index, uri ->
                                     val fileName = getFileName(uri) ?: "Video ${UUID.randomUUID().toString().take(4)}"
-                                    uploadProgress = "Processing ${index + 1} of ${uris.size}: $fileName"
-                                    if (importSingleVideo(uri, fileName, collectionId, existingItems.size + successCount, db)) successCount++
+                                    uploadProgress = "Processing ${index + 1}/${uris.size} · $fileName"
+                                    if (importSingleVideo(uri, fileName, collectionId, existingItems.size + successCount, db, storageManager)) {
+                                        successCount++
+                                    }
+                                }
+                                if (successCount > 0) {
+                                    val folder = db.collectionDao().getById(collectionId)?.folderName.orEmpty()
+                                    val msg = if (folder.isNotBlank()) "Saved to Video Widgets/$folder" else "Video added"
+                                    snackbarHostState.showSnackbar(msg)
                                 }
                                 VideoWidget().updateAll(this@MainActivity)
-                            } finally { isUploading = false; uploadProgress = "" }
+                            } finally {
+                                isUploading = false
+                                uploadProgress = ""
+                            }
                         }
                     }
                 }
 
-                val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+                val pickImages = rememberLauncherForActivityResult(
+                    ActivityResultContracts.GetMultipleContents()
+                ) { uris ->
                     val collectionId = selectedCollectionId ?: return@rememberLauncherForActivityResult
                     if (uris.isNotEmpty()) {
                         scope.launch {
                             isUploading = true
-                            uploadProgress = "Preparing image carousel..."
+                            uploadProgress = "Preparing photo carousel..."
                             try {
                                 val existingItems = db.mediaDao().getForCollectionOnce(collectionId)
-                                if (importImageSet(uris, collectionId, existingItems.size, db)) snackbarHostState.showSnackbar("Carousel added")
+                                if (importImageSet(uris, collectionId, existingItems.size, db, storageManager)) {
+                                    val folder = db.collectionDao().getById(collectionId)?.folderName.orEmpty()
+                                    val msg = if (folder.isNotBlank()) "Saved to Video Widgets/$folder" else "Carousel added"
+                                    snackbarHostState.showSnackbar(msg)
+                                }
                                 VideoWidget().updateAll(this@MainActivity)
-                            } finally { isUploading = false; uploadProgress = "" }
+                            } finally {
+                                isUploading = false
+                                uploadProgress = ""
+                            }
                         }
                     }
                 }
 
-                val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                val pickAudio = rememberLauncherForActivityResult(
+                    ActivityResultContracts.GetContent()
+                ) { uri ->
                     val mediaId = selectedMediaId ?: return@rememberLauncherForActivityResult
                     uri?.let {
                         scope.launch {
                             isUploading = true
                             uploadProgress = "Attaching audio..."
                             try {
-                                if (attachAudioToMedia(it, mediaId, db)) snackbarHostState.showSnackbar("Audio attached")
-                            } finally { isUploading = false }
+                                if (attachAudioToMedia(it, mediaId, db, storageManager)) {
+                                    snackbarHostState.showSnackbar("Audio attached")
+                                }
+                            } finally {
+                                isUploading = false
+                                uploadProgress = ""
+                            }
                         }
                     }
                 }
 
+                if (showSupportScreen) {
+                    SupportScreen(
+                        onBack = { showSupportScreen = false }
+                    )
+                } else {
                 Scaffold(
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = { 
-                        CenterAlignedTopAppBar(
-                            title = { Text("AppZero Video Widgets", style = MaterialTheme.typography.titleLarge.copy(brush = Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))) },
-                            actions = { IconButton(onClick = { scope.launch { themeSettings.setDarkMode(!useDarkTheme) } }) { Icon(if (useDarkTheme) Icons.Default.DarkMode else Icons.Default.LightMode, null) } }
-                        ) 
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = {
+                        SnackbarHost(snackbarHostState) { data ->
+                            Snackbar(
+                                snackbarData = data,
+                                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                        }
+                    },
+                    topBar = {
+                        MinimalHeaderBar(
+                            title = stringResource(R.string.app_name),
+                            collectionCount = collections.size,
+                            useDarkTheme = useDarkTheme,
+                            onOpenSupport = { showSupportScreen = true },
+                            onToggleTheme = { scope.launch { themeSettings.setDarkMode(!useDarkTheme) } }
+                        )
                     },
                     floatingActionButton = {
-                        ExtendedFloatingActionButton(text = { Text("New Collection") }, icon = { Icon(Icons.Default.Add, null) },
-                            onClick = { 
-                                scope.launch { 
-                                    val currentCount = collections.size
-                                    val newId = db.collectionDao().insert(CollectionEntity(name = "New Collection", color = Color(0xFFCC1D1D).toArgb(), sortOrder = currentCount, restrictionDurationMinutes = 0))
-                                    showRenameDialog = db.collectionDao().getById(newId) 
-                                } 
-                            }
-                        )
+                        if (listForReorder.isNotEmpty()) {
+                            ExtendedFloatingActionButton(
+                                onClick = createNewCollection,
+                                shape = CircleShape,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                elevation = FloatingActionButtonDefaults.elevation(
+                                    defaultElevation = 2.dp,
+                                    pressedElevation = 4.dp
+                                ),
+                                modifier = Modifier.testTag("new_collection_fab"),
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                text = {
+                                    Text(
+                                        text = "New Collection",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            )
+                        }
                     }
                 ) { padding ->
-                    Box(modifier = Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background)) {
-                        Column(Modifier.padding(16.dp)) {
-                            // Focus Banner
-                            AnimatedVisibility(visible = focusState != null) {
-                                Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                                    shape = RoundedCornerShape(16.dp)
-                                ) {
-                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text("Focus: ${focusState?.collectionName}", fontWeight = FontWeight.Bold)
-                                            val remaining = focusState?.remainingMillis ?: 0L
-                                            val mins = (remaining / 60000)
-                                            val secs = (remaining % 60000) / 1000
-                                            Text(String.format(Locale.getDefault(), "Time left: %02d:%02d", mins, secs), style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        Button(
-                                            onClick = { AppRestrictionService.stopFocusMode(this@MainActivity) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                                        ) {
-                                            Text("End Early")
-                                        }
-                                    }
-                                }
-                            }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 600.dp)
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            // Active Focus Mode Banner (isolated composable so timer ticks never recompose the collections list)
+                            FocusStatusBanner(
+                                onEndEarly = { AppRestrictionService.stopFocusMode(this@MainActivity) }
+                            )
 
+                            // Permissions Checklist Card
                             if (!hasVideoPermission || !canDrawOverlays || !hasUsageStats) {
-                                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Text("Setup Required", fontWeight = FontWeight.Bold)
-                                        Text("Grant permissions for all features.", style = MaterialTheme.typography.bodySmall)
-                                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (!hasVideoPermission) Button(onClick = { permissionLauncher.launch(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Media", fontSize = 12.sp) }
-                                            if (!canDrawOverlays) Button(onClick = { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Overlay", fontSize = 12.sp) }
-                                            if (!hasUsageStats) Button(onClick = { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Focus", fontSize = 12.sp) }
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 16.dp),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "SETUP PERMISSIONS",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "OPTIONAL",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "Enable access for imports, popup overlays, and Focus Mode.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            if (!hasVideoPermission) {
+                                                PermissionPill(
+                                                    icon = Icons.Outlined.PermMedia,
+                                                    label = "Media",
+                                                    tag = "permission_media_button",
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = {
+                                                        permissionLauncher.launch(
+                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                                Manifest.permission.READ_MEDIA_VIDEO
+                                                            } else {
+                                                                Manifest.permission.READ_EXTERNAL_STORAGE
+                                                            }
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                            if (!canDrawOverlays) {
+                                                PermissionPill(
+                                                    icon = Icons.Outlined.Layers,
+                                                    label = "Overlay",
+                                                    tag = "permission_overlay_button",
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = {
+                                                        startActivity(
+                                                            Intent(
+                                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                                Uri.parse("package:$packageName")
+                                                            )
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                            if (!hasUsageStats) {
+                                                PermissionPill(
+                                                    icon = Icons.Outlined.Lock,
+                                                    label = "Focus",
+                                                    tag = "permission_focus_button",
+                                                    modifier = Modifier.weight(1f),
+                                                    onClick = {
+                                                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            val lazyListState = rememberLazyListState()
-                            val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-                                listForReorder = listForReorder.toMutableList().apply {
-                                    add(to.index, removeAt(from.index))
-                                }
-                                scope.launch {
-                                    listForReorder.forEachIndexed { index, entity ->
-                                        db.collectionDao().update(entity.copy(sortOrder = index))
+                            // Collections List or Minimalist Empty State
+                            if (listForReorder.isEmpty()) {
+                                EmptyCollectionsState(
+                                    onCreateClick = createNewCollection,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
+                            } else {
+                                val lazyListState = rememberLazyListState()
+                                val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
+                                    listForReorder = listForReorder.toMutableList().apply {
+                                        add(to.index, removeAt(from.index))
                                     }
                                 }
-                            }
 
-                            LazyColumn(
-                                state = lazyListState,
-                                modifier = Modifier
-                                    .weight(1f),
-                                contentPadding = PaddingValues(bottom = 80.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                items(listForReorder, key = { it.id }) { collection ->
-                                    ReorderableItem(reorderableState, key = collection.id) { isDragging ->
-                                        val elevation by animateDpAsState(if (isDragging) 8.dp else 0.dp)
-                                        Box(modifier = Modifier.shadow(elevation)) {
-                                            CollectionItem(
-                                                collection = collection,
-                                                isExpanded = expandedCollectionId == collection.id,
-                                                onExpandToggle = { expandedCollectionId = if (expandedCollectionId == collection.id) null else collection.id },
-                                                onUploadClick = { showUploadOptions = collection.id },
-                                                onAttachAudio = { mediaId -> selectedMediaId = mediaId; pickAudio.launch("audio/*") },
-                                                onRemoveAudio = { mediaId ->
-                                                    scope.launch {
-                                                        val media = db.mediaDao().getById(mediaId)
-                                                        if (media?.audioFilePath != null) {
-                                                            try { File(media.audioFilePath).delete() } catch (e: Exception) {}
-                                                            db.mediaDao().update(media.copy(audioFilePath = null))
-                                                            snackbarHostState.showSnackbar("Audio removed")
-                                                        }
-                                                    }
-                                                },
-                                                onRename = { showRenameDialog = collection },
-                                                onColorPickRequest = { showColorPickerDialog = collection },
-                                                onIconPickRequest = { showIconPickerDialog = collection },
-                                                onAppPickRequest = { showAppPickerDialog = collection },
-                                                onDeleteRequest = { showDeleteConfirmDialog = collection },
-                                                onUpdateCollection = { 
-                                                    scope.launch { 
-                                                        db.collectionDao().update(it)
-                                                        VideoWidget().updateAll(this@MainActivity)
-                                                    } 
-                                                },
-                                                onSaveTimer = {
-                                                    scope.launch {
-                                                        db.collectionDao().update(it)
-                                                        VideoWidget().updateAll(this@MainActivity)
-                                                        snackbarHostState.showSnackbar("Settings saved")
-                                                        expandedCollectionId = null 
-                                                    }
-                                                },
-                                                db = db,
-                                                scope = scope,
-                                                dragHandleModifier = Modifier.draggableHandle()
+                                LazyColumn(
+                                    state = lazyListState,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(listForReorder, key = { it.id }) { collection ->
+                                        ReorderableItem(reorderableState, key = collection.id) { isDragging ->
+                                            val elevation by animateDpAsState(
+                                                targetValue = if (isDragging) 10.dp else 0.dp,
+                                                label = "collection_drag_elevation"
                                             )
+                                            Box(
+                                                modifier = Modifier.shadow(
+                                                    elevation = elevation,
+                                                    shape = RoundedCornerShape(20.dp)
+                                                )
+                                            ) {
+                                                CollectionItem(
+                                                    collection = collection,
+                                                    isExpanded = expandedCollectionId == collection.id,
+                                                    isDragging = isDragging,
+                                                    onExpandToggle = {
+                                                        expandedCollectionId = if (expandedCollectionId == collection.id) {
+                                                            null
+                                                        } else {
+                                                            collection.id
+                                                        }
+                                                    },
+                                                    onUploadClick = { showUploadOptions = collection.id },
+                                                    onAttachAudio = { mediaId ->
+                                                        selectedMediaId = mediaId
+                                                        pickAudio.launch("audio/*")
+                                                    },
+                                                    onRemoveAudio = { mediaId ->
+                                                        scope.launch {
+                                                            val media = db.mediaDao().getById(mediaId)
+                                                            if (media?.audioFilePath != null) {
+                                                                try { File(media.audioFilePath).delete() } catch (_: Exception) {}
+                                                                db.mediaDao().update(media.copy(audioFilePath = null))
+                                                                snackbarHostState.showSnackbar("Audio removed")
+                                                            }
+                                                        }
+                                                    },
+                                                    onRename = { showRenameDialog = collection },
+                                                    onColorPickRequest = { showColorPickerDialog = collection },
+                                                    onIconPickRequest = { showIconPickerDialog = collection },
+                                                    onAppPickRequest = { showAppPickerDialog = collection },
+                                                    onPinWidgetRequest = {
+                                                        val pinned = pinCollectionWidget(collection)
+                                                        if (!pinned) {
+                                                            scope.launch {
+                                                                snackbarHostState.showSnackbar(
+                                                                    "Long-press your home screen → Widgets → Video Widgets to add"
+                                                                )
+                                                            }
+                                                        }
+                                                    },
+                                                    onDeleteRequest = {
+                                                        scope.launch {
+                                                            val items = db.mediaDao().getForCollectionOnce(collection.id)
+                                                            deleteDialogHasLocalMedia = storageManager.hasLocalCollectionFolder(
+                                                                collection.folderName,
+                                                                items
+                                                            )
+                                                            showDeleteConfirmDialog = collection
+                                                        }
+                                                    },
+                                                    onDeleteMediaItem = { mediaItem ->
+                                                        pendingRemoveMedia = collection to mediaItem
+                                                    },
+                                                    onUpdateCollection = {
+                                                        scope.launch {
+                                                            db.collectionDao().update(it)
+                                                            VideoWidget().updateAll(this@MainActivity)
+                                                        }
+                                                    },
+                                                    onSaveTimer = {
+                                                        scope.launch {
+                                                            db.collectionDao().update(it)
+                                                            VideoWidget().updateAll(this@MainActivity)
+                                                            snackbarHostState.showSnackbar("Timer saved")
+                                                            expandedCollectionId = null
+                                                        }
+                                                    },
+                                                    db = db,
+                                                    scope = scope,
+                                                    dragHandleModifier = Modifier.draggableHandle(
+                                                        onDragStopped = {
+                                                            val snapshot = listForReorder.mapIndexed { index, entity ->
+                                                                entity.copy(sortOrder = index)
+                                                            }
+                                                            scope.launch {
+                                                                db.collectionDao().updateAll(snapshot)
+                                                            }
+                                                        }
+                                                    )
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -349,91 +569,194 @@ class MainActivity : ComponentActivity() {
                         }
 
                         if (isUploading) {
-                            Surface(modifier = Modifier.fillMaxSize(), color = Color.Black.copy(alpha = 0.7f)) {
-                                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(strokeWidth = 4.dp, color = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.height(16.dp))
-                                    Text(uploadProgress, color = Color.White, fontWeight = FontWeight.Bold)
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = Color.Black.copy(alpha = 0.78f)
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.Center,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(32.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.5.dp,
+                                        color = Color.White,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                    Spacer(Modifier.height(18.dp))
+                                    Text(
+                                        text = uploadProgress.ifEmpty { "Importing..." },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                if (showRenameDialog != null) {
-                    RenameDialog(showRenameDialog?.name ?: "", { showRenameDialog = null }, { newName ->
-                        val col = showRenameDialog ?: return@RenameDialog
-                        scope.launch { db.collectionDao().update(col.copy(name = newName)); VideoWidget().updateAll(this@MainActivity); showRenameDialog = null }
-                    })
-                }
-
-                if (showColorPickerDialog != null) {
-                    ImprovedColorPickerDialog(Color(showColorPickerDialog?.color ?: 0xFFCC1D1D.toInt()), { showColorPickerDialog = null }, { color ->
-                        val col = showColorPickerDialog ?: return@ImprovedColorPickerDialog
-                        scope.launch { db.collectionDao().update(col.copy(color = color.toArgb())); VideoWidget().updateAll(this@MainActivity); showColorPickerDialog = null }
-                    })
-                }
-
-                if (showIconPickerDialog != null) {
-                    IconPickerDialog({ showIconPickerDialog = null }, { iconName ->
-                        val col = showIconPickerDialog ?: return@IconPickerDialog
-                        scope.launch { db.collectionDao().update(col.copy(iconName = iconName)); VideoWidget().updateAll(this@MainActivity); showIconPickerDialog = null }
-                    })
-                }
-
-                if (showUploadOptions != null) {
-                    UploadOptionsDialog({ showUploadOptions = null }, { type ->
-                        selectedCollectionId = showUploadOptions; showUploadOptions = null
-                        if (type == "VIDEO") pickVideos.launch("video/*") else pickImages.launch("image/*")
-                    })
-                }
-
-                if (showAppPickerDialog != null) {
-                    AppPickerDialog(
-                        initiallySelected = showAppPickerDialog?.restrictedApps?.split(";")?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(),
-                        onDismiss = { showAppPickerDialog = null },
-                        onConfirm = { apps ->
-                            val col = showAppPickerDialog ?: return@AppPickerDialog
-                            scope.launch { 
-                                db.collectionDao().update(col.copy(restrictedApps = apps.joinToString(";")))
-                                snackbarHostState.showSnackbar("Focus list updated")
-                                showAppPickerDialog = null 
+                showRenameDialog?.let { target ->
+                    RenameDialog(
+                        initialName = target.name,
+                        onDismiss = { showRenameDialog = null },
+                        onConfirm = { newName ->
+                            scope.launch {
+                                val updatedFolderName = if (target.folderName.isNotBlank()) {
+                                    val newFolder = storageManager.sanitizeFolderName(newName, target.id)
+                                    if (newFolder != target.folderName) {
+                                        val existingItems = db.mediaDao().getForCollectionOnce(target.id)
+                                        storageManager.renameLocalFolder(newFolder, existingItems)
+                                    }
+                                    newFolder
+                                } else {
+                                    target.folderName
+                                }
+                                db.collectionDao().update(target.copy(name = newName, folderName = updatedFolderName))
+                                VideoWidget().updateAll(this@MainActivity)
+                                showRenameDialog = null
                             }
                         }
                     )
                 }
 
-                if (showDeleteConfirmDialog != null) {
-                    AlertDialog(
-                        onDismissRequest = { showDeleteConfirmDialog = null },
-                        title = { Text("Delete Collection?") },
-                        text = { Text("This will permanently remove '${showDeleteConfirmDialog?.name}' and all its media files.") },
-                        confirmButton = {
-                            Button(
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                onClick = {
-                                    val collection = showDeleteConfirmDialog ?: return@Button
-                                    scope.launch {
-                                        val items = db.mediaDao().getForCollectionOnce(collection.id)
-                                        items.forEach { item ->
-                                            item.localFilePath?.let { try { File(it).delete() } catch (e: Exception) {} }
-                                            item.thumbnailPath?.let { try { File(it).delete() } catch (e: Exception) {} }
-                                            item.audioFilePath?.let { try { File(it).delete() } catch (e: Exception) {} }
-                                            item.imagePaths?.split(";")?.forEach { try { File(it).delete() } catch (e: Exception) {} }
-                                        }
-                                        db.collectionDao().delete(collection)
-                                        VideoWidget().updateAll(this@MainActivity)
-                                        showDeleteConfirmDialog = null
-                                        snackbarHostState.showSnackbar("Collection deleted")
-                                    }
-                                }
-                            ) { Text("Delete") }
-                        },
-                        dismissButton = { OutlinedButton(onClick = { showDeleteConfirmDialog = null }) { Text("Cancel") } }
+                showColorPickerDialog?.let { target ->
+                    ImprovedColorPickerDialog(
+                        initialColor = Color(target.color),
+                        iconName = target.iconName,
+                        collectionName = target.name,
+                        onDismiss = { showColorPickerDialog = null },
+                        onConfirm = { color ->
+                            scope.launch {
+                                db.collectionDao().update(target.copy(color = color.toArgb()))
+                                VideoWidget().updateAll(this@MainActivity)
+                                showColorPickerDialog = null
+                            }
+                        }
                     )
+                }
+
+                showIconPickerDialog?.let { target ->
+                    IconPickerDialog(
+                        currentIcon = target.iconName,
+                        onDismiss = { showIconPickerDialog = null },
+                        onConfirm = { iconName ->
+                            scope.launch {
+                                db.collectionDao().update(target.copy(iconName = iconName))
+                                VideoWidget().updateAll(this@MainActivity)
+                                showIconPickerDialog = null
+                            }
+                        }
+                    )
+                }
+
+                showUploadOptions?.let { colId ->
+                    UploadOptionsDialog(
+                        onDismiss = { showUploadOptions = null },
+                        onOptionSelected = { type ->
+                            selectedCollectionId = colId
+                            showUploadOptions = null
+                            if (type == "VIDEO") pickVideos.launch("video/*") else pickImages.launch("image/*")
+                        }
+                    )
+                }
+
+                showAppPickerDialog?.let { target ->
+                    AppPickerDialog(
+                        initiallySelected = target.restrictedApps
+                            .split(";")
+                            .filter { it.isNotEmpty() }
+                            .toSet(),
+                        onDismiss = { showAppPickerDialog = null },
+                        onConfirm = { apps ->
+                            scope.launch {
+                                db.collectionDao().update(target.copy(restrictedApps = apps.joinToString(";")))
+                                snackbarHostState.showSnackbar("Focus list updated")
+                                showAppPickerDialog = null
+                            }
+                        }
+                    )
+                }
+
+                showDeleteConfirmDialog?.let { target ->
+                    DeleteCollectionDialog(
+                        collectionName = target.name,
+                        folderName = target.folderName,
+                        hasLocalFolderMedia = deleteDialogHasLocalMedia,
+                        onDismiss = { showDeleteConfirmDialog = null },
+                        onConfirm = { deleteLocalFolderMedia ->
+                            scope.launch {
+                                val items = db.mediaDao().getForCollectionOnce(target.id)
+                                items.forEach { item ->
+                                    storageManager.deleteInternalMediaFiles(item)
+                                }
+                                storageManager.deleteInternalCollectionDir(target.id)
+                                if (deleteLocalFolderMedia) {
+                                    storageManager.deleteLocalCollectionFolder(target.folderName, items)
+                                }
+                                db.collectionDao().delete(target)
+                                VideoWidget().updateAll(this@MainActivity)
+                                showDeleteConfirmDialog = null
+                                val message = when {
+                                    deleteLocalFolderMedia -> "Collection and local folder deleted"
+                                    deleteDialogHasLocalMedia -> "Collection deleted · local folder kept"
+                                    else -> "Collection deleted"
+                                }
+                                snackbarHostState.showSnackbar(message)
+                            }
+                        }
+                    )
+                }
+
+                pendingRemoveMedia?.let { (collection, mediaItem) ->
+                    val hasLocalCopy = !mediaItem.localFolderUris.isNullOrBlank()
+                    RemoveMediaDialog(
+                        mediaTitle = mediaItem.title,
+                        collectionName = collection.name,
+                        folderName = collection.folderName,
+                        isImageSet = mediaItem.type == "IMAGE_SET",
+                        hasLocalFolderCopy = hasLocalCopy,
+                        onDismiss = { pendingRemoveMedia = null },
+                        onConfirm = {
+                            scope.launch {
+                                storageManager.deleteInternalMediaFiles(mediaItem)
+                                storageManager.deleteLocalFolderEntries(listOf(mediaItem))
+                                db.mediaDao().delete(mediaItem)
+                                VideoWidget().updateAll(this@MainActivity)
+                                pendingRemoveMedia = null
+                                val message = if (hasLocalCopy) {
+                                    "Media removed and deleted from local folder"
+                                } else {
+                                    "Media removed"
+                                }
+                                snackbarHostState.showSnackbar(message)
+                            }
+                        }
+                    )
+                }
                 }
             }
         }
+    }
+
+    private fun pinCollectionWidget(collection: CollectionEntity): Boolean {
+        val appWidgetManager = AppWidgetManager.getInstance(this)
+        if (!appWidgetManager.isRequestPinAppWidgetSupported) {
+            return false
+        }
+        val provider = ComponentName(this, VideoWidgetReceiver::class.java)
+        val callbackIntent = Intent(this, WidgetPinReceiver::class.java).apply {
+            putExtra(WidgetPinReceiver.EXTRA_COLLECTION_ID, collection.id)
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val successCallback = PendingIntent.getBroadcast(
+            this,
+            collection.id.toInt(),
+            callbackIntent,
+            flags
+        )
+        return appWidgetManager.requestPinAppWidget(provider, null, successCallback)
     }
 
     private fun hasUsageStatsPermission(): Boolean {
@@ -447,54 +770,137 @@ class MainActivity : ComponentActivity() {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    private suspend fun importSingleVideo(uri: Uri, fileName: String, collectionId: Long, sortOrder: Int, db: AppDatabase): Boolean {
-        val compressor = VideoCompressor(this)
-        val outFile = File(filesDir, "video_${UUID.randomUUID()}.mp4")
-        val thumbFile = File(filesDir, "thumb_${UUID.randomUUID()}.jpg")
-        return try {
-            val compressed = compressor.compress(uri, outFile)
-            val thumbnail = generateThumbnail(uri)
-            withContext(Dispatchers.IO) {
-                thumbnail?.let { FileOutputStream(thumbFile).use { out -> it.compress(Bitmap.CompressFormat.JPEG, 70, out) } }
-                db.mediaDao().insert(MediaEntity(collectionId = collectionId, type = "VIDEO", title = fileName, localFilePath = compressed.absolutePath, imagePaths = null, audioFilePath = null, thumbnailPath = if (thumbFile.exists()) thumbFile.absolutePath else null, sortOrder = sortOrder))
-            }
-            true
-        } catch (e: Exception) { false }
+    private suspend fun ensureCollectionFolderName(
+        collectionId: Long,
+        db: AppDatabase,
+        storageManager: CollectionStorageManager
+    ): String {
+        val collection = db.collectionDao().getById(collectionId) ?: return "Collection $collectionId"
+        if (collection.folderName.isNotBlank()) return collection.folderName
+        val generated = storageManager.sanitizeFolderName(collection.name, collection.id)
+        db.collectionDao().update(collection.copy(folderName = generated))
+        return generated
     }
 
-    private suspend fun importImageSet(uris: List<Uri>, collectionId: Long, sortOrder: Int, db: AppDatabase): Boolean {
-        return withContext(Dispatchers.IO) {
-            try {
-                val savedPaths = uris.map { uri ->
-                    val outFile = File(filesDir, "img_${UUID.randomUUID()}.jpg")
-                    contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(outFile).use { output -> input.copyTo(output) } }
-                    outFile.absolutePath
+    private suspend fun importSingleVideo(
+        uri: Uri,
+        fileName: String,
+        collectionId: Long,
+        sortOrder: Int,
+        db: AppDatabase,
+        storageManager: CollectionStorageManager
+    ): Boolean {
+        val compressor = VideoCompressor(this)
+        val collectionDir = storageManager.getInternalCollectionDir(collectionId)
+        val outFile = File(collectionDir, "video_${UUID.randomUUID()}.mp4")
+        val thumbFile = File(collectionDir, "thumb_${UUID.randomUUID()}.jpg")
+        return try {
+            val folderName = ensureCollectionFolderName(collectionId, db, storageManager)
+            val compressed = compressor.compress(uri, outFile)
+            val thumbnail = generateThumbnail(uri)
+            val exportedUri = storageManager.saveVideoToLocalFolder(compressed, folderName, fileName)
+            withContext(Dispatchers.IO) {
+                thumbnail?.let {
+                    FileOutputStream(thumbFile).use { out -> it.compress(Bitmap.CompressFormat.JPEG, 70, out) }
                 }
-                if (savedPaths.isNotEmpty()) {
-                    db.mediaDao().insert(MediaEntity(collectionId = collectionId, type = "IMAGE_SET", title = "Gallery (${savedPaths.size})", localFilePath = null, imagePaths = savedPaths.joinToString(";"), audioFilePath = null, thumbnailPath = savedPaths.first(), sortOrder = sortOrder))
-                    true
-                } else false
-            } catch (e: Exception) { false }
+                db.mediaDao().insert(
+                    MediaEntity(
+                        collectionId = collectionId,
+                        type = "VIDEO",
+                        title = fileName,
+                        localFilePath = compressed.absolutePath,
+                        imagePaths = null,
+                        audioFilePath = null,
+                        thumbnailPath = if (thumbFile.exists()) thumbFile.absolutePath else null,
+                        sortOrder = sortOrder,
+                        localFolderUris = exportedUri
+                    )
+                )
+            }
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
-    private suspend fun attachAudioToMedia(uri: Uri, mediaId: Long, db: AppDatabase): Boolean {
+    private suspend fun importImageSet(
+        uris: List<Uri>,
+        collectionId: Long,
+        sortOrder: Int,
+        db: AppDatabase,
+        storageManager: CollectionStorageManager
+    ): Boolean {
         return withContext(Dispatchers.IO) {
             try {
-                val outFile = File(filesDir, "audio_${UUID.randomUUID()}.mp3")
-                contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(outFile).use { output -> input.copyTo(output) } }
-                val media = db.mediaDao().getById(mediaId)
-                if (media != null) {
-                    db.mediaDao().update(media.copy(audioFilePath = outFile.absolutePath))
+                val folderName = ensureCollectionFolderName(collectionId, db, storageManager)
+                val collectionDir = storageManager.getInternalCollectionDir(collectionId)
+                val savedPaths = mutableListOf<String>()
+                val exportedUris = mutableListOf<String>()
+
+                uris.forEachIndexed { index, uri ->
+                    val outFile = File(collectionDir, "img_${UUID.randomUUID()}.jpg")
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                    }
+                    if (outFile.exists()) {
+                        savedPaths.add(outFile.absolutePath)
+                        val displayName = getFileName(uri) ?: "photo_${index + 1}.jpg"
+                        storageManager.saveImageToLocalFolder(outFile, folderName, displayName)?.let {
+                            exportedUris.add(it)
+                        }
+                    }
+                }
+                if (savedPaths.isNotEmpty()) {
+                    db.mediaDao().insert(
+                        MediaEntity(
+                            collectionId = collectionId,
+                            type = "IMAGE_SET",
+                            title = "Gallery (${savedPaths.size})",
+                            localFilePath = null,
+                            imagePaths = savedPaths.joinToString(";"),
+                            audioFilePath = null,
+                            thumbnailPath = savedPaths.first(),
+                            sortOrder = sortOrder,
+                            localFolderUris = exportedUris.takeIf { it.isNotEmpty() }?.joinToString(";")
+                        )
+                    )
                     true
-                } else false
-            } catch (e: Exception) { false }
+                } else {
+                    false
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+
+    private suspend fun attachAudioToMedia(
+        uri: Uri,
+        mediaId: Long,
+        db: AppDatabase,
+        storageManager: CollectionStorageManager
+    ): Boolean {
+        return withContext(Dispatchers.IO) {
+            try {
+                val media = db.mediaDao().getById(mediaId) ?: return@withContext false
+                val collectionDir = storageManager.getInternalCollectionDir(media.collectionId)
+                val outFile = File(collectionDir, "audio_${UUID.randomUUID()}.mp3")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                }
+                db.mediaDao().update(media.copy(audioFilePath = outFile.absolutePath))
+                true
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 
     private fun getFileName(uri: Uri): String? {
         val cursor = contentResolver.query(uri, null, null, null, null)
-        return cursor?.use { if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null }
+        return cursor?.use {
+            if (it.moveToFirst()) it.getString(it.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null
+        }
     }
 
     private suspend fun generateThumbnail(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
@@ -502,237 +908,148 @@ class MainActivity : ComponentActivity() {
         try {
             retriever.setDataSource(this@MainActivity, uri)
             retriever.getFrameAtTime(1000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        } catch (e: Exception) { null } finally { try { retriever.release() } catch (e: Exception) {} }
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { retriever.release() } catch (_: Exception) {}
+        }
     }
 }
 
 @Composable
-fun CollectionItem(
-    collection: CollectionEntity,
-    isExpanded: Boolean,
-    onExpandToggle: () -> Unit,
-    onUploadClick: () -> Unit,
-    onAttachAudio: (Long) -> Unit,
-    onRemoveAudio: (Long) -> Unit,
-    onRename: () -> Unit,
-    onColorPickRequest: () -> Unit,
-    onIconPickRequest: () -> Unit,
-    onAppPickRequest: () -> Unit,
-    onDeleteRequest: () -> Unit,
-    onUpdateCollection: (CollectionEntity) -> Unit,
-    onSaveTimer: (CollectionEntity) -> Unit,
-    db: AppDatabase,
-    scope: CoroutineScope,
-    dragHandleModifier: Modifier = Modifier
+private fun FocusStatusBanner(
+    onEndEarly: () -> Unit
 ) {
-    val itemsFlow = db.mediaDao().getForCollection(collection.id)
-    val items by itemsFlow.collectAsState(initial = emptyList())
-    var mediaForReorder by remember { mutableStateOf(emptyList<MediaEntity>()) }
-    LaunchedEffect(items) { mediaForReorder = items }
-
-    val collectionColor = Color(collection.color)
-
-    Card(modifier = Modifier.fillMaxWidth().border(1.dp, collectionColor.copy(alpha = 0.3f), RoundedCornerShape(16.dp)), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column {
-            ListItem(
-                headlineContent = { Text(collection.name, fontWeight = FontWeight.Bold) },
-                supportingContent = { 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${items.size} media • ${if (collection.isRandomOrder) "Shuffle" else "In Order"}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (collection.isRestrictionEnabled) {
-                            Spacer(Modifier.width(8.dp))
-                            Surface(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), shape = RoundedCornerShape(4.dp)) {
-                                Text("FOCUS ON", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
-                            }
-                        }
-                    }
-                },
-                leadingContent = { 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // DRAG HANDLE for Collections
-                        Icon(
-                            Icons.Default.Menu, 
-                            null, 
-                            modifier = dragHandleModifier.size(24.dp).padding(end = 8.dp), 
-                            tint = MaterialTheme.colorScheme.outline
-                        )
-                        Surface(modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onIconPickRequest() }, color = collectionColor.copy(alpha = 0.15f), shape = CircleShape, border = BorderStroke(2.dp, collectionColor.copy(alpha = 0.5f))) { Box(contentAlignment = Alignment.Center) { Icon(painterResource(IconRenderer.getDrawableIdForIcon(collection.iconName)), null, tint = collectionColor, modifier = Modifier.size(22.dp)) } } 
-                    }
-                },
-                trailingContent = { IconButton(onClick = onExpandToggle) { Icon(if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null) } }
-            )
-            
-            AnimatedVisibility(visible = isExpanded, enter = expandVertically(), exit = shrinkVertically()) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onColorPickRequest, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = collectionColor)) { Text("Color", fontSize = 12.sp) }
-                        if (collection.isRestrictionEnabled) {
-                            OutlinedButton(onClick = onAppPickRequest, modifier = Modifier.weight(1f)) { Text("Focus List", fontSize = 12.sp) }
-                        }
-                    }
-                    
-                    if (collection.isRestrictionEnabled) {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)), modifier = Modifier.padding(top = 8.dp).fillMaxWidth()) {
-                            Column(Modifier.padding(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.LockClock, null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Focus Mode Active: ${collection.restrictionDurationMinutes}m", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {
-                        Text("Shuffle Playback", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Switch(checked = collection.isRandomOrder, onCheckedChange = { onUpdateCollection(collection.copy(isRandomOrder = it)) })
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Enable Focus Mode", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Switch(checked = collection.isRestrictionEnabled, onCheckedChange = { onUpdateCollection(collection.copy(isRestrictionEnabled = it)) })
-                    }
-                    
-                    if (collection.isRestrictionEnabled) {
-                        var timerInput by remember { mutableStateOf(collection.restrictionDurationMinutes.toString()) }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                            OutlinedTextField(
-                                value = if (timerInput == "0") "" else timerInput,
-                                onValueChange = { 
-                                    if (it.length <= 2) {
-                                        val mins = it.toIntOrNull() ?: 0
-                                        if (mins <= 10) timerInput = it
-                                    } else if (it.isEmpty()) {
-                                        timerInput = "0"
-                                    }
-                                },
-                                label = { Text("Timer (minutes)") },
-                                placeholder = { Text("0") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                                singleLine = true
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            IconButton(onClick = { 
-                                val mins = timerInput.toIntOrNull()?.coerceIn(0, 10) ?: 0
-                                onSaveTimer(collection.copy(restrictionDurationMinutes = mins))
-                            }) {
-                                Icon(Icons.Default.Save, null, tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-
-                    Button(onClick = onDeleteRequest, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Default.Delete, null); Spacer(Modifier.width(8.dp)); Text("Delete Collection") }
-                    HorizontalDivider(Modifier.padding(vertical = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-                    Button(onClick = onUploadClick, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("Add Media Content") }
-                    
-                    val mediaListState = rememberLazyListState()
-                    val reorderableMediaState = rememberReorderableLazyListState(mediaListState) { from, to ->
-                        mediaForReorder = mediaForReorder.toMutableList().apply {
-                            add(to.index, removeAt(from.index))
-                        }
-                        scope.launch {
-                            mediaForReorder.forEachIndexed { idx, media ->
-                                db.mediaDao().update(media.copy(sortOrder = idx))
-                            }
-                        }
-                    }
-
-                    LazyColumn(
-                        state = mediaListState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 280.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(mediaForReorder, key = { it.id }) { item ->
-                            ReorderableItem(reorderableMediaState, key = item.id) { isDragging ->
-                        val elevation by animateDpAsState(if (isDragging) 4.dp else 0.dp)
-                        Box(modifier = Modifier.shadow(elevation).background(MaterialTheme.colorScheme.surface)) {
-                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                // DRAG HANDLE for Media
-                                Icon(Icons.Default.Menu, null, modifier = Modifier.draggableHandle().size(32.dp).padding(horizontal = 4.dp), tint = MaterialTheme.colorScheme.outlineVariant)
-                                
-                                AsyncImage(model = item.thumbnailPath, contentDescription = null, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
-                                Spacer(Modifier.width(12.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.title, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                    if (item.type == "IMAGE_SET") {
-                                        Text(if (item.audioFilePath != null) "✓ Audio attached" else "No audio", style = MaterialTheme.typography.labelSmall, color = if (item.audioFilePath != null) Color(0xFF4CAF50) else Color.Gray)
-                                    }
-                                }
-                                if (item.type == "IMAGE_SET") {
-                                    if (item.audioFilePath == null) {
-                                        IconButton(onClick = { onAttachAudio(item.id) }) { Icon(Icons.Default.MusicNote, null, Modifier.size(18.dp)) }
-                                    } else {
-                                        IconButton(onClick = { onRemoveAudio(item.id) }) { Icon(Icons.Default.MusicOff, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) }
-                                    }
-                                }
-                                IconButton(onClick = { scope.launch { item.localFilePath?.let { try { File(it).delete() } catch (e: Exception) {} }; item.thumbnailPath?.let { try { File(it).delete() } catch (e: Exception) {} }; item.audioFilePath?.let { try { File(it).delete() } catch (e: Exception) {} }; item.imagePaths?.split(";")?.forEach { try { File(it).delete() } catch (e: Exception) {} }; db.mediaDao().delete(item) } }) { Icon(Icons.Default.Close, null, Modifier.size(18.dp)) }
-                            }
-                        }
-                    }
+    val focusState by AppRestrictionService.focusState.collectAsState()
+    AnimatedVisibility(visible = focusState != null) {
+        val state = focusState ?: return@AnimatedVisibility
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 14.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.inverseSurface
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "FOCUS ACTIVE · ${state.collectionName.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val mins = state.remainingMillis / 60000
+                    val secs = (state.remainingMillis % 60000) / 1000
+                    Text(
+                        text = String.format(Locale.getDefault(), "%02d:%02d", mins, secs),
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 26.sp,
+                        color = MaterialTheme.colorScheme.inverseOnSurface
+                    )
+                }
+                OutlinedButton(
+                    onClick = onEndEarly,
+                    shape = CircleShape,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.4f)
+                    ),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("end_focus_button")
+                ) {
+                    Text("End Early", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
     }
 }
-}
-}
-
-data class AppInfoUi(val packageName: String, val label: String, val icon: Bitmap)
 
 @Composable
-fun AppPickerDialog(initiallySelected: Set<String>, onDismiss: () -> Unit, onConfirm: (Set<String>) -> Unit) {
-    val context = LocalContext.current
-    val pm = context.packageManager
-    var apps by remember { mutableStateOf(emptyList<AppInfoUi>()) }
-    var isLoading by remember { mutableStateOf(true) }
-
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            val mainIntent = Intent(Intent.ACTION_MAIN, null)
-            mainIntent.addCategory(Intent.CATEGORY_LAUNCHER)
-            val launchableApps = pm.queryIntentActivities(mainIntent, 0)
-            
-            apps = launchableApps.map { resolveInfo ->
-                val appInfo = resolveInfo.activityInfo.applicationInfo
-                AppInfoUi(
-                    packageName = appInfo.packageName,
-                    label = resolveInfo.loadLabel(pm).toString(),
-                    icon = resolveInfo.loadIcon(pm).toBitmap(width = 100, height = 100)
+private fun MinimalHeaderBar(
+    title: String,
+    collectionCount: Int,
+    useDarkTheme: Boolean,
+    onOpenSupport: () -> Unit,
+    onToggleTheme: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-            }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
-            isLoading = false
-        }
-    }
+                Spacer(Modifier.height(2.dp))
+                val subtitle = if (collectionCount == 1) "1 COLLECTION" else "$collectionCount COLLECTIONS"
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
-    var selectedApps by remember { mutableStateOf(initiallySelected) }
-    
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth().height(550.dp).padding(16.dp), shape = RoundedCornerShape(24.dp)) {
-            Column(Modifier.padding(20.dp)) {
-                Text("Restrict Apps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Selected apps will be blocked during Focus Mode.", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(16.dp))
-                
-                if (isLoading) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                } else {
-                    LazyColumn(Modifier.weight(1f)) {
-                        items(apps) { app ->
-                            Row(Modifier.fillMaxWidth().clickable { selectedApps = if (selectedApps.contains(app.packageName)) selectedApps - app.packageName else selectedApps + app.packageName }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Image(bitmap = app.icon.asImageBitmap(), contentDescription = null, modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)))
-                                Spacer(Modifier.width(12.dp))
-                                Text(app.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                Checkbox(checked = selectedApps.contains(app.packageName), onCheckedChange = null)
-                            }
-                        }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    onClick = onOpenSupport,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("open_support_button"),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.HelpOutline,
+                            contentDescription = stringResource(R.string.support_open_description),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
-                Row(Modifier.padding(top = 16.dp).align(Alignment.End)) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(onClick = { onConfirm(selectedApps) }) { Text("Save Selection") }
+
+                Surface(
+                    onClick = onToggleTheme,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("theme_toggle_button"),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (useDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                            contentDescription = if (useDarkTheme) "Switch to light theme" else "Switch to dark theme",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -740,48 +1057,109 @@ fun AppPickerDialog(initiallySelected: Set<String>, onDismiss: () -> Unit, onCon
 }
 
 @Composable
-fun ImprovedColorPickerDialog(initialColor: Color, onDismiss: () -> Unit, onConfirm: (Color) -> Unit) {
-    val controller = rememberColorPickerController()
-    var selectedColor by remember { mutableStateOf(initialColor) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Card(modifier = Modifier.fillMaxWidth(0.92f).padding(16.dp), shape = RoundedCornerShape(24.dp), elevation = CardDefaults.cardElevation(8.dp)) {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Vibrant Themes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                Spacer(Modifier.height(24.dp))
-                HsvColorPicker(modifier = Modifier.fillMaxWidth().height(280.dp), controller = controller, onColorChanged = { selectedColor = it.color }, initialColor = initialColor)
-                Spacer(Modifier.height(24.dp))
-                Surface(modifier = Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(12.dp), color = selectedColor, border = BorderStroke(2.dp, Color.White.copy(0.3f))) { Box(contentAlignment = Alignment.Center) { Text("Color Preview", color = if (selectedColor.luminance() > 0.5f) Color.Black else Color.White, fontWeight = FontWeight.Bold) } }
-                Spacer(Modifier.height(24.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }; Button(onClick = { onConfirm(selectedColor) }, modifier = Modifier.weight(1f)) { Text("Apply") } }
-            }
-        }
-    }
-}
-
-fun Color.luminance(): Float = 0.299f * red + 0.587f * green + 0.114f * blue
-
-@Composable
-fun UploadOptionsDialog(onDismiss: () -> Unit, onOptionSelected: (String) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Add Media", fontWeight = FontWeight.Bold) }, text = { Text("Upload a video or create a photo carousel slide.") }, confirmButton = { Button(onClick = { onOptionSelected("VIDEO") }) { Text("Video") } }, dismissButton = { FilledTonalButton(onClick = { onOptionSelected("IMAGE_SET") }) { Text("Photo Carousel") } })
-}
-
-@Composable
-fun IconPickerDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    val icons = listOf("Favorite", "Star", "Home", "Work", "School", "Pets", "ShoppingBag", "Restaurant", "DirectionsCar", "Flight", "FitnessCenter", "MusicNote", "Movie", "CameraAlt", "Brush", "Nature", "BeachAccess", "WbSunny", "Celebration", "Cake", "Group", "Person", "Settings", "Build", "AutoStories", "Public", "EmojiEvents", "Gamepad", "LocalLibrary", "Coffee")
-    Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth().height(480.dp).padding(16.dp), shape = RoundedCornerShape(24.dp)) {
-            Column(Modifier.padding(20.dp)) {
-                Text("Pick an Icon", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(16.dp))
-                LazyVerticalGrid(columns = GridCells.Adaptive(60.dp), modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(icons) { name -> Surface(onClick = { onConfirm(name) }, modifier = Modifier.aspectRatio(1f), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(0.4f)) { Box(contentAlignment = Alignment.Center) { Icon(painterResource(IconRenderer.getDrawableIdForIcon(name)), null, modifier = Modifier.size(28.dp)) } } } }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(top = 16.dp)) { Text("Close") }
-            }
-        }
+private fun PermissionPill(
+    icon: ImageVector,
+    label: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .testTag(tag),
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1
+        )
     }
 }
 
 @Composable
-fun RenameDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initialName) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Rename") }, text = { TextField(value = text, onValueChange = { text = it }, singleLine = true, shape = RoundedCornerShape(12.dp)) }, confirmButton = { Button(onClick = { onConfirm(text) }) { Text("Save") } })
+private fun EmptyCollectionsState(
+    onCreateClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Thick-outline geometric play mark echoing the app icon
+        Surface(
+            modifier = Modifier.size(88.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            val strokeColor = MaterialTheme.colorScheme.onSurface
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp)
+            ) {
+                val w = size.width
+                val h = size.height
+                val path = Path().apply {
+                    moveTo(w * 0.22f, h * 0.12f)
+                    lineTo(w * 0.88f, h * 0.50f)
+                    lineTo(w * 0.22f, h * 0.88f)
+                    close()
+                }
+                drawPath(
+                    path = path,
+                    color = strokeColor,
+                    style = Stroke(
+                        width = 4.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(
+            text = "No collections yet",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Group your videos or photo carousels, then add a widget to your home screen for instant playback.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(28.dp))
+        Button(
+            onClick = onCreateClick,
+            shape = CircleShape,
+            modifier = Modifier
+                .heightIn(min = 50.dp)
+                .testTag("empty_create_collection_button"),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Create Collection", style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }

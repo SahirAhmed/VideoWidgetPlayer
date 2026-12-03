@@ -10,26 +10,32 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.res.ResourcesCompat
+import com.uservideo.widgetplayer.R
 import java.util.Locale
 
 class AccessDeniedActivity : AppCompatActivity() {
-    
+
     private var timer: CountDownTimer? = null
     private lateinit var timerTv: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
+
         val endTime = intent.getLongExtra("end_time", 0L)
         val collectionName = intent.getStringExtra("collection_name") ?: "Unknown"
         val millisLeft = endTime - System.currentTimeMillis()
+
+        val displayFont = ResourcesCompat.getFont(this, R.font.space_grotesk)
+        val bodyFont = ResourcesCompat.getFont(this, R.font.inter)
+        val monoFont = ResourcesCompat.getFont(this, R.font.jetbrains_mono)
 
         val root = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#121212"))
+            setBackgroundColor(Color.parseColor("#0A0A0A"))
         }
         setContentView(root)
 
@@ -40,31 +46,37 @@ class AccessDeniedActivity : AppCompatActivity() {
 
         val titleTv = TextView(this).apply {
             text = "Focus Mode Active"
-            setTextColor(Color.WHITE)
-            textSize = 28f
+            setTextColor(Color.parseColor("#FAFAFA"))
+            textSize = 24f
+            letterSpacing = -0.02f
+            typeface = displayFont
             setPadding(0, 0, 0, 8)
             gravity = Gravity.CENTER
         }
 
         val colTv = TextView(this).apply {
-            text = "by $collectionName"
-            setTextColor(Color.GRAY)
-            textSize = 16f
+            text = collectionName.uppercase(Locale.getDefault())
+            setTextColor(Color.parseColor("#9E9E9E"))
+            textSize = 11f
+            letterSpacing = 0.08f
+            typeface = monoFont
             setPadding(0, 0, 0, 32)
             gravity = Gravity.CENTER
         }
 
         timerTv = TextView(this).apply {
-            setTextColor(Color.parseColor("#4CAF50"))
-            textSize = 42f
-            setPadding(0, 0, 0, 64)
+            setTextColor(Color.parseColor("#FAFAFA"))
+            textSize = 48f
+            typeface = monoFont ?: android.graphics.Typeface.MONOSPACE
+            setPadding(0, 0, 0, 48)
             gravity = Gravity.CENTER
         }
 
         val messageTv = TextView(this).apply {
-            text = "This application is restricted.\n\nTap to return home."
-            setTextColor(Color.GRAY)
-            textSize = 18f
+            text = "This app is restricted right now.\nTap anywhere to return home."
+            setTextColor(Color.parseColor("#9E9E9E"))
+            textSize = 14f
+            typeface = bodyFont
             gravity = Gravity.CENTER
             setPadding(64, 0, 64, 0)
         }
@@ -74,10 +86,13 @@ class AccessDeniedActivity : AppCompatActivity() {
         container.addView(timerTv)
         container.addView(messageTv)
 
-        root.addView(container, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
+        root.addView(
+            container,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
 
         startCountdown(millisLeft)
         root.setOnClickListener { returnToHome() }
